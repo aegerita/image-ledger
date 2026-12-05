@@ -49,3 +49,23 @@ test('MPF repair refuses mismatched image counts and changes to auxiliary frame 
   assert.equal(repairMpfIndex(original, changedTrailer), undefined);
   assert.equal(repairMpfIndex(original, original), original);
 });
+
+test('MPF repair preserves zero padding within a secondary frame and rejects invalid tails', () => {
+  const padding = Buffer.alloc(16);
+  const original = jpegWithMpf(Buffer.concat([JPEG, padding]));
+  const tiff = original.indexOf(Buffer.from('MPF\0')) + 4;
+  const primarySizeField = tiff + 54;
+  const lastSizeField = tiff + 86;
+
+  const stale = Buffer.from(original);
+  stale.writeUInt32LE(original.readUInt32LE(primarySizeField) - 1, primarySizeField);
+  assert.deepEqual(repairMpfIndex(stale, stale), original);
+
+  const nonzeroPadding = Buffer.from(original);
+  nonzeroPadding[nonzeroPadding.length - 1] = 1;
+  assert.equal(repairMpfIndex(nonzeroPadding, nonzeroPadding), undefined);
+
+  const incompleteIndex = Buffer.from(original);
+  incompleteIndex.writeUInt32LE(JPEG.length - 1, lastSizeField);
+  assert.equal(repairMpfIndex(incompleteIndex, incompleteIndex), undefined);
+});

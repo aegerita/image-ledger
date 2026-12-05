@@ -102,6 +102,16 @@ function primaryIndex(bytes: Buffer) {
   }
 }
 
+function completeAuxiliaryFrame(frame: Buffer): boolean {
+  try {
+    const eoi = jpegFrameEnd(frame, 2);
+    // Some HDR gain maps include zero padding in their indexed length.
+    return frame.subarray(eoi).every(byte => byte === 0);
+  } catch {
+    return false;
+  }
+}
+
 // Secondary entries are TIFF-relative, but the trailer moves with the primary EOI during a caption edit.
 export function repairMpfIndex(original: Buffer, saved: Buffer): Buffer | undefined {
   const target = primaryIndex(saved);
@@ -126,7 +136,8 @@ export function repairMpfIndex(original: Buffer, saved: Buffer): Buffer | undefi
     const size = source.view.getUint32(from + 4, source.little);
     const end = start + size;
     if (start < source.frameEnd || size < 4 || end > original.length
-      || original.readUInt16BE(start) !== 0xffd8 || original.readUInt16BE(end - 2) !== 0xffd9
+      || original.readUInt16BE(start) !== 0xffd8
+      || !completeAuxiliaryFrame(original.subarray(start, end))
       || target.view.getUint32(to + 4, target.little) !== size) return;
     const relative = target.frameEnd + (start - source.frameEnd) - target.base;
     if (relative <= 0 || relative > 0xffffffff) return;

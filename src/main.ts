@@ -1,5 +1,6 @@
 import { Plugin, Notice, type Editor, type MarkdownFileInfo } from 'obsidian';
 import { CaptureWorkflow, type CaptureMethod } from './captures';
+import { createCollage } from './images/collage';
 import { MediaStore } from './images/store';
 import { createDescriptionCodec } from './images/description';
 import { UnreadableImageError } from './images/identity';
@@ -75,23 +76,34 @@ export default class ImageLedgerPlugin extends Plugin {
   }
 
   private registerCommands(): void {
-    this.addCommand({
-      id: 'import-image', name: 'Import JPEG or PNG',
-      editorCallback: (editor, info) => {
-        if (!info.file) return;
-        const target = this.notes.captureTarget(editor, info.file);
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = 'image/jpeg,image/png,.jpg,.jpeg,.png';
-        input.multiple = true;
-        input.addEventListener('change', () => {
-          if (!input.files?.length) return target.release();
-          this.captures.capture(Array.from(input.files), target, 'file');
-        });
-        input.addEventListener('cancel', () => target.release());
-        input.click();
-      },
-    });
+    for (const collage of [false, true]) {
+      this.addCommand({
+        id: collage ? 'import-collage' : 'import-image',
+        name: collage ? 'Import photos as a collage' : 'Import JPEG or PNG',
+        editorCallback: (editor, info) => {
+          if (!info.file) return;
+          const target = this.notes.captureTarget(editor, info.file);
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = 'image/jpeg,image/png,.jpg,.jpeg,.png';
+          if (collage && process.platform === 'darwin') input.accept += ',image/heic,image/heif,.heic,.heif';
+          input.multiple = true;
+          input.addEventListener('change', async () => {
+            if (!input.files?.length) return target.release();
+            const files = Array.from(input.files);
+            try {
+              const images = collage ? [await createCollage(files)] : files;
+              this.captures.capture(images, target, 'file');
+            } catch (error) {
+              target.release();
+              this.report(error);
+            }
+          });
+          input.addEventListener('cancel', () => target.release());
+          input.click();
+        },
+      });
+    }
     this.addCommand({
       id: 'open-image-library', name: 'Open image library',
       callback: () => this.library.openLibrary(image => this.askDescription(image)),

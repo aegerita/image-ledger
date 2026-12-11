@@ -341,8 +341,9 @@ module.exports = async (app, config) => {
         const ctx = canvas.getContext('2d');
         const selection = new DataTransfer();
         for (let n = 20; n >= 1; n--) {
+          canvas.width = n % 2 ? 64 : 96;
           ctx.fillStyle = n % 2 ? 'red' : 'blue';
-          ctx.fillRect(0, 0, 64, 80);
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
           const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
           if (n === 1) {
             const input = path.join(directory, 'synthetic-red.png');
@@ -377,7 +378,31 @@ module.exports = async (app, config) => {
         assert.equal(read(source).split(embed(collage, source)).length, 2);
         const bitmap = await createImageBitmap(new Blob([fs.readFileSync(path.join(root, collage.imagePath))]));
         try {
-          assert.equal(bitmap.width * 5, bitmap.height * 4);
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          ctx.drawImage(bitmap, 0, 0);
+          function whiteRuns(x, y, w, h) {
+            const pixels = ctx.getImageData(x, y, w, h).data;
+            const runs = [];
+            let length = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) > 220) {
+                length++;
+              } else if (length) {
+                runs.push(length);
+                length = 0;
+              }
+            }
+            if (length) runs.push(length);
+            return runs;
+          }
+          const horizontal = whiteRuns(0, Math.floor(bitmap.height / 2), bitmap.width, 1);
+          const vertical = whiteRuns(Math.floor(bitmap.width / 8), 0, 1, bitmap.height);
+          assert.equal(horizontal.length, 5);
+          assert.equal(vertical.length, 6);
+          for (const length of [...horizontal, ...vertical]) {
+            assert.ok(Math.abs(length - horizontal[0]) <= 2, 'Unequal white border or gutter');
+          }
           canvas.width = 4;
           canvas.height = 5;
           ctx.drawImage(bitmap, 0, 0, 4, 5);

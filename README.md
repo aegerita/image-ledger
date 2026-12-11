@@ -19,6 +19,8 @@ Update the three plugin files together. Existing vaults from the earlier record-
 2. Enter a description and choose **Save description**, or choose **Describe later** to keep the image with its current metadata.
 3. Run **Open image library** to browse images or find them by description, ID, or path. Turn on **Pending descriptions only** and choose **Edit description** next to an image to finish it later.
 
+To add several photos as one image, run **Image Ledger: Import photos as a collage** and select two or more files. The command fits each full photo into evenly spaced rows in filename order and saves one JPEG with one description. It accepts JPEG and PNG, plus HEIC/HEIF on macOS. The collage contains rendered pixels and its own description. Source photo metadata stays with the originals.
+
 **Known issue:** macOS can block Obsidian from reading photos copied from an iPhone through Universal Clipboard. Copy the photo again and paste promptly, or AirDrop a JPEG or PNG and import it.
 
 **Edit image description** opens the dialog for a managed image under the cursor or an open image file. Elsewhere it opens a picker, scoped to the note's images when available. It is also available in the managed image file menu and on inline embeds in Source or Live Preview. Saving updates the default `XMP-dc:Description` in the same image file and updates matching inline embed alt text. Image Ledger leaves custom labels and reference-style embeds alone and reports skips or conflicts.

@@ -23,7 +23,7 @@ To add several photos as one image, run **Image Ledger: Import photos as a colla
 
 **Known issue:** macOS can block Obsidian from reading photos copied from an iPhone through Universal Clipboard. Copy the photo again and paste promptly, or AirDrop a JPEG or PNG and import it.
 
-**Edit image description** opens the dialog for a managed image under the cursor or an open image file. Elsewhere it opens a picker, scoped to the note's images when available. It is also available in the managed image file menu and on inline embeds in Source or Live Preview. Saving updates the default `XMP-dc:Description` in the same image file and updates matching inline embed alt text. Image Ledger leaves custom labels and reference-style embeds alone and reports skips or conflicts.
+**Edit image description** opens the dialog for a managed image under the cursor or an open image file. Elsewhere it opens a picker, scoped to the note's images when available. It is also available in the managed image file menu and on inline embeds in Source or Live Preview. Saving updates the default `XMP-dc:Description` in the same image file and updates matching inline embed alt text while preserving Obsidian sizes such as `|300` and `|400x200`. Image Ledger leaves custom labels and reference-style embeds alone and reports skips or conflicts.
 
 Description saves preserve the file’s modification date and, on macOS, its Finder creation date. Image Ledger keeps the original file if the replacement cannot preserve those dates.
 

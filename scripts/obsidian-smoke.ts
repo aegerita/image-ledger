@@ -149,7 +149,7 @@ export async function validateFinalVault(vault: string, artifacts: Record<string
   const files = await walk('');
   assert.ok(!files.some(file => /(?:^|\/)image-records\/|\.xmp$|(?:^|\/)image-library\.base$/i.test(file)), 'Record, sidecar, or Bases file created');
   const images = files.filter(file => /(?:^|\/)images\/[^/]+\.(jpg|png)$/.test(file));
-  assert.equal(images.length, 2, 'Expected exactly two managed payloads');
+  assert.equal(images.length, 3, 'Expected two individual images and one collage');
   for (const image of images) assert.match(path.posix.basename(image), /^[0-9a-f]{64}\.(jpg|png)$/, `Invalid managed filename: ${image}`);
   const marker = JSON.parse(await readFile(path.join(vault, markerName), 'utf8'));
   assert.equal(marker.version, 1);
@@ -189,7 +189,7 @@ export async function validateFinalVault(vault: string, artifacts: Record<string
     assert.equal(sha256(await readFile(path.join(vault, '.obsidian/plugins/image-ledger', file))), artifacts[file], 'Installed build changed');
     assert.equal(sha256(await readFile(path.join(repo, file))), artifacts[file], 'Source build changed during smoke test');
   }
-  return {images: 2, pending: 0, staging: 0};
+  return {images: images.length, pending: 0, staging: 0};
 }
 
 function readinessCode(config: Config, nonce: string, file: string): string {

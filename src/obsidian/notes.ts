@@ -99,9 +99,10 @@ export class NoteImages {
         const beforeRanges = [];
         for (const {alt} of managedImageEmbeds(before, sourcePath, [previous], true)) {
           const text = alt && before.slice(alt.from, alt.to);
-          if (alt && text === oldAlt) {
-            beforeRanges.push(alt);
-          } else if (text !== newAlt) {
+          const label = text?.replace(/\|\d+(?:x\d+)?$/, '');
+          if (alt && (text === oldAlt || label === oldAlt)) {
+            beforeRanges.push({from: alt.from, to: alt.from + oldAlt.length});
+          } else if (text !== newAlt && label !== newAlt) {
             report.skipped++;
           }
         }

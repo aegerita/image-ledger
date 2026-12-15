@@ -146,6 +146,16 @@ test('caption changes reach copied embeds and keep titles, custom alt text, exam
   assert.equal(f.text.get(copy.path), `![New \\[description\\]](<../${f.image.imagePath}> "Example title")\n\n${untouched}`);
 });
 
+test('caption sync keeps Obsidian dimensions and leaves resized custom labels alone', async () => {
+  const f = fixture();
+  const target = f.image.imagePath;
+  const custom = `![Custom|300](${target})`;
+  f.text.set(f.note.path, `![Original description|300](${target})\n![Original description|400x200](${target})\n${custom}`);
+  const result = await f.notes.syncDescription(f.image, {...f.image, description: 'Dinner'});
+  assert.deepEqual(result, {updated: 2, skipped: 1, conflicts: []});
+  assert.equal(f.text.get(f.note.path), `![Dinner|300](${target})\n![Dinner|400x200](${target})\n${custom}`);
+});
+
 test('caption sync reports a changed note without overwriting its concurrent edit', async () => {
   const f = fixture();
   const unrelated = 'Edited by the user during capture';

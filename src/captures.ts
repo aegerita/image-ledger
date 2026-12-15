@@ -1,3 +1,4 @@
+import { readablePhoto } from './images/heic';
 import { UnreadableImageError } from './images/identity';
 import type { ManagedImage } from './images/model';
 import { MediaStore, type PendingCapture, type PreparedCapture } from './images/store';
@@ -21,10 +22,13 @@ export class CaptureWorkflow {
   ) {}
 
   capture(files: File[], target: CaptureTarget, method: CaptureMethod): void {
-    const staged = Promise.allSettled(files.map(async file => this.store.stage({
-      bytes: new Uint8Array(await file.arrayBuffer()),
-      lastModified: method === 'clipboard' ? undefined : file.lastModified,
-    }, target.path)));
+    const staged = Promise.allSettled(files.map(async file => {
+      const photo = await readablePhoto(file, 'capture');
+      return this.store.stage({
+        bytes: new Uint8Array(await photo.arrayBuffer()),
+        lastModified: method === 'clipboard' ? undefined : file.lastModified,
+      }, target.path);
+    }));
     void this.enqueue(async () => {
       const images = new Map<string, ManagedImage>();
       const completed: PendingCapture[] = [];

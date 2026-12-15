@@ -101,7 +101,7 @@ export function detectImageFormat(bytes: Uint8Array): ImageFormat {
     readJpegExif(bytes);
     return 'jpg';
   }
-  throw new Error('Only JPEG and PNG images are supported. Export HEIC or Live Photos as a still JPEG or PNG, then import that file.');
+  throw new Error('Image Ledger stores JPEG and PNG images. If HEIC conversion is unavailable, export a still JPEG or PNG and import it.');
 }
 
 export function sha256(bytes: Uint8Array): string {

@@ -79,14 +79,14 @@ export default class ImageLedgerPlugin extends Plugin {
     for (const collage of [false, true]) {
       this.addCommand({
         id: collage ? 'import-collage' : 'import-image',
-        name: collage ? 'Import photos as a collage' : 'Import JPEG or PNG',
+        name: collage ? 'Import photos as a collage' : 'Import images',
         editorCallback: (editor, info) => {
           if (!info.file) return;
           const target = this.notes.captureTarget(editor, info.file);
           const input = document.createElement('input');
           input.type = 'file';
           input.accept = 'image/jpeg,image/png,.jpg,.jpeg,.png';
-          if (collage && process.platform === 'darwin') input.accept += ',image/heic,image/heif,.heic,.heif';
+          if (process.platform === 'darwin') input.accept += ',image/heic,image/heif,.heic,.heif';
           input.multiple = true;
           input.addEventListener('change', async () => {
             if (!input.files?.length) return target.release();

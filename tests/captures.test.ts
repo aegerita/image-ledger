@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CaptureWorkflow } from '../src/captures';
@@ -111,4 +115,54 @@ test('a description added by a later duplicate keeps the first insertion positio
   assert.deepEqual(errors, []);
   assert.deepEqual(embedded.map(image => image.description), ['JPEG caption', 'PNG caption']);
   assert.deepEqual(synced, [['', 'JPEG caption']]);
+});
+
+test('HEIC import, drop and paste reuse one full-resolution JPEG', {skip: process.platform !== 'darwin'}, async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'heic-test-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  const source = join(directory, 'source.png');
+  const photo = join(directory, 'photo.heic');
+  writeFileSync(source, PNG);
+  execFileSync('/usr/bin/sips', ['-z', '128', '1800', '-s', 'format', 'heic', source, '--out', photo], {timeout: 5000});
+  const bytes = readFileSync(photo);
+  const f = storageFixture();
+  const {workflow, errors} = captures(f);
+  const results: ManagedImage[] = [];
+  const target = {
+    path: 'Note.md',
+    insert: async (images: ManagedImage[]) => { results.push(...images); },
+    release: () => {},
+  };
+  workflow.capture([new File([bytes], 'photo.HEIC')], target, 'file');
+  workflow.capture([new File([bytes], 'photo.heif')], target, 'drop');
+  workflow.capture([new File([bytes], 'image', {type: 'image/heic'})], target, 'clipboard');
+  await workflow.enqueue(async () => {});
+  assert.deepEqual(errors, []);
+  assert.equal(results.length, 3);
+  assert.equal(new Set(results.map(image => image.id)).size, 1);
+  const [image] = results;
+  assert.match(image.imagePath, /\.jpg$/);
+  assert.equal(image.description, 'Caption');
+  const output = join(directory, 'output.jpg');
+  writeFileSync(output, f.files.get(image.imagePath)!);
+  const dimensions = execFileSync('/usr/bin/sips', ['-g', 'pixelWidth', output], {encoding: 'utf8', timeout: 5000});
+  assert.match(dimensions, /pixelWidth: 1800/);
+});
+
+test('a failed HEIC conversion leaves no staging and keeps valid photos in the batch', async () => {
+  const f = storageFixture();
+  const {workflow, errors} = captures(f);
+  const inserted: ManagedImage[] = [];
+  workflow.capture([new File(['invalid'], 'broken.heic'), file()], {
+    path: 'Note.md',
+    insert: async images => {
+      inserted.push(...images);
+    },
+    release: () => {},
+  }, 'file');
+  await workflow.enqueue(async () => {});
+  assert.equal(errors.length, 1);
+  assert.match(String(errors[0]), /HEIC/);
+  assert.equal(inserted.length, 1);
+  assert.deepEqual(await f.store.pendingCaptures(), []);
 });

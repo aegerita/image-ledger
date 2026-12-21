@@ -45,4 +45,4 @@ Find timings and image read counts in the generated vault's `catalog-benchmark.j
 
 ## Report results
 
-Keep the generated vault and its `.image-ledger-smoke/` JSON receipts locally, including failures. Store dated summaries in ignored `docs/smoke-tests/` or attach them to Linear. Report the vault path, result, duration, checks run, image and staging counts, and unverified native boundaries. A timeout, missing receipt, or historical result is not a current pass.
+On success or failure, the runner closes its generated vault and removes it from the Obsidian switcher. A hard timeout or unavailable CLI can leave an entry behind. Keep the generated vault and its `.image-ledger-smoke/` JSON receipts locally, including failures. Store dated summaries in ignored `docs/smoke-tests/` or attach them to Linear. Report the vault path, result, duration, checks run, image and staging counts, and unverified native boundaries. A timeout, missing receipt, or historical result is not a current pass.

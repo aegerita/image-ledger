@@ -201,11 +201,30 @@ function hostCode(config: Config, host: string): string {
   return `void (async()=>{const fs=require('node:fs'),p=require('node:path'),assert=require('node:assert/strict'),c=${JSON.stringify(config)};const end=Math.min(c.deadline,Date.now()+10000);while(Date.now()<end&&(!app.vault?.adapter||!app.workspace))await new Promise(r=>setTimeout(r,100));assert.equal(fs.realpathSync(app.vault.adapter.getBasePath()),c.vault,'Wrong vault; no host module loaded');const h=require(${JSON.stringify(host)});h.verifyVault(app,c);await h(app,c);})().catch(error=>{const fs=require('node:fs'),p=require('node:path'),c=${JSON.stringify(config)},file=p.join(c.vault,'.image-ledger-smoke',c.phase+'.json');let receipt={runId:c.runId,phase:c.phase,status:'FAIL'};try{receipt={...JSON.parse(fs.readFileSync(file,'utf8')),status:'FAIL'}}catch{}receipt.error=String(error.stack??error);fs.writeFileSync(file+'.tmp',JSON.stringify(receipt));fs.renameSync(file+'.tmp',file);})`;
 }
 
+export async function dismissVault(vault: string, invoke: (code: string, target?: string) => Promise<string>): Promise<void> {
+  const target = JSON.stringify(vault);
+  // Let the CLI return before closing. Obsidian refuses to unregister an open vault.
+  await invoke(`(()=>{
+    const fs = require('node:fs');
+    const assert = require('node:assert/strict');
+    assert.equal(fs.realpathSync(app.vault.adapter.getBasePath()), ${target});
+    assert.equal(JSON.parse(fs.readFileSync(${JSON.stringify(path.join(vault, markerName))}, 'utf8')).version, 1);
+    setTimeout(() => window.close(), 100);
+  })()`, vault);
+  const remove = `require('electron').ipcRenderer.sendSync('vault-remove', ${target})`;
+  for (const wait of [400, 600, 1000]) {
+    await delay(wait);
+    if (/\btrue$/.test((await invoke(remove)).trim())) return;
+  }
+  throw new Error('Obsidian could not remove the generated vault from its list');
+}
+
 async function runSmoke(): Promise<void> {
   assert.equal(process.platform, 'darwin', 'This smoke runner currently requires macOS Obsidian CLI');
   assert.equal(process.argv.length, 2, 'Usage: npm run test:obsidian');
   const started = Date.now(), deadline = started + timeoutMs, runId = randomUUID();
   let vault: string | undefined;
+  let cleanup: (() => Promise<void>) | undefined;
   const timer = setTimeout(() => {
     console.error(`Obsidian smoke exceeded 90s. Preserved vault: ${vault ?? '(build did not finish)'}`);
     process.exit(1);
@@ -235,6 +254,8 @@ async function runSmoke(): Promise<void> {
     // Only the newly generated path is passed to the app's existing vault-open handler.
     const boot = `(()=>{const fs=require('node:fs'),p=require('node:path'),assert=require('node:assert/strict'),v=${JSON.stringify(vault)},m=JSON.parse(fs.readFileSync(p.join(v,${JSON.stringify(markerName)}),'utf8'));assert.equal(fs.realpathSync(v),v);assert.equal(m.version,1);for(const [name,hash] of Object.entries(m.fixtures)){assert.ok(['sample.png','sample-exif.jpg'].includes(name));assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync(p.join(v,'fixtures',name))).digest('hex'),hash)}require('electron').ipcRenderer.sendSync('vault-open',v,false)})()`;
     await invoke(boot);
+    const generated = vault;
+    cleanup = () => dismissVault(generated, invoke);
     const selection = cliCommand(binary, vault, ['vault', 'info=path']);
     await waitForSelectedVault(vault, Math.min(deadline, Date.now() + 10_000),
       limit => runCommand(selection.command, selection.args, deadline, {timeoutMs: limit}));
@@ -258,10 +279,14 @@ async function runSmoke(): Promise<void> {
     await invoke(`(()=>{const fs=require('node:fs'),assert=require('node:assert/strict'),c=${JSON.stringify(main)};assert.equal(fs.realpathSync(app.vault.adapter.getBasePath()),c.vault);const h=require(${JSON.stringify(host)});h.verifyVault(app,c);assert.equal(app.commands.executeCommandById('app:reload'),true)})()`, vault);
     await runPhase({...main, phase: 'recovery'}, 'PASS');
     const files = await validateFinalVault(vault, artifacts, executablePath);
+    const dismiss = cleanup;
+    cleanup = undefined;
+    await dismiss();
     const final = {runId, status: 'PASS', vault, durationMs: Date.now() - started, files, methods: 'Actual Obsidian plugin, editor, modal and menu handlers; generated paste/drop events. Native OS gestures not tested.', receipts: ['main.json', 'recovery.json']};
     await writeFile(path.join(directory, 'result.json'), JSON.stringify(final, null, 2) + '\n', {flag: 'wx'});
     console.log(`PASS in ${(final.durationMs / 1000).toFixed(1)}s. Receipts: ${directory}`);
   } catch (error) {
+    if (cleanup) await cleanup().catch(reason => console.warn('Vault cleanup failed:', reason));
     const message = error instanceof Error ? error.message : String(error);
     if (vault) await writeFile(path.join(vault, '.image-ledger-smoke/result.json'), JSON.stringify({runId, status: 'FAIL', vault, durationMs: Date.now() - started, error: message}, null, 2) + '\n', {flag: 'wx'}).catch(() => {});
     throw new Error(`${message}\nPreserved vault: ${vault ?? '(not created)'}`);

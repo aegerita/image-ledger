@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { assertSelectedVault, cliInvocation, runCommand, validateFinalVault, verifyTrustTarget, waitForReady, waitForReceipt, waitForSelectedVault } from '../scripts/obsidian-smoke';
+import { assertSelectedVault, cliInvocation, dismissVault, runCommand, validateFinalVault, verifyTrustTarget, waitForReady, waitForReceipt, waitForSelectedVault } from '../scripts/obsidian-smoke';
 import { createTestVault, markerName } from '../scripts/test-vault';
 import { sha256 } from '../src/images/media';
 
@@ -27,6 +27,22 @@ async function guardedFixture() {
   const app = { vault: { adapter: { getBasePath: () => vault } } };
   return { parent, vault, app, config };
 }
+
+test('cleanup refuses to close a different vault or unregister it', async () => {
+  const {parent, vault} = await guardedFixture();
+  try {
+    let calls = 0;
+    await assert.rejects(dismissVault(vault, async (code, target) => {
+      calls++;
+      assert.equal(target, vault);
+      const app = {vault: {adapter: {getBasePath: () => parent}}};
+      return new Function('require', 'app', 'return ' + code)(createRequire(import.meta.url), app);
+    }), /Expected values to be strictly equal/);
+    assert.equal(calls, 1);
+  } finally {
+    await rm(parent, {recursive: true, force: true});
+  }
+});
 
 test('CLI preserves spaced paths and code as individual arguments, with vault before eval', () => {
   const binary = '/Applications/Obsidian App.app/Contents/MacOS/Obsidian';

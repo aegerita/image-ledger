@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { assertSelectedVault, cliInvocation, dismissVault, runCommand, validateFinalVault, verifyTrustTarget, waitForReady, waitForReceipt, waitForSelectedVault } from '../scripts/obsidian-smoke';
 import { createTestVault, markerName } from '../scripts/test-vault';
 import { sha256 } from '../src/images/media';
@@ -18,9 +19,12 @@ async function temporaryDirectory(): Promise<string> {
 
 async function guardedFixture() {
   const parent = await temporaryDirectory();
-  const vault = await createTestVault(path.join(parent, 'generated vault'));
+  const tool = path.join(parent, 'exiftool');
+  await writeFile(tool, '# Synthetic executable identity for read-only guard tests.\n');
+  const exiftool = {path: await realpath(tool), sha256: sha256(await readFile(tool))};
+  const vault = await realpath(await createTestVault(path.join(parent, 'generated vault'), exiftool.path));
   const artifacts = Object.fromEntries(await Promise.all(['main.js', 'manifest.json', 'styles.css'].map(async name => [name, sha256(await readFile(path.join(vault, '.obsidian/plugins/image-ledger', name)))])));
-  const config = { vault, runId: randomUUID(), phase: 'main', deadline: Date.now() + 10000, artifacts };
+  const config = { vault, runId: randomUUID(), phase: 'main', deadline: Date.now() + 10000, artifacts, exiftool };
   const app = { vault: { adapter: { getBasePath: () => vault } } };
   return { parent, vault, app, config };
 }
@@ -91,9 +95,26 @@ test('missing and unfinished results have bounded waits', async () => {
 
 test('CLI subprocess failures and stalls cannot outlive their deadline', async () => {
   await assert.rejects(runCommand(process.execPath, ['-e', 'process.exit(3)'], Date.now() + 2000), /exit|fail|code/i);
-  const started = Date.now();
-  await assert.rejects(runCommand(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], Date.now() + 2000, { timeoutMs: 100 }), /tim|deadline|budget/i);
-  assert.ok(Date.now() - started < 1500, 'Stalled subprocess exceeded its short timeout.');
+  const parent = await temporaryDirectory();
+  try {
+    const nested = `
+      const fs = require('node:fs');
+      fs.writeFileSync('started', 'ready');
+      setTimeout(() => fs.writeFileSync('late', 'survived'), 500);
+    `;
+    const wrapper = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(nested)}])`;
+    const started = Date.now();
+    await assert.rejects(runCommand(process.execPath, ['-e', wrapper], started + 2000, {
+      cwd: parent,
+      timeoutMs: 400,
+    }), {code: 'COMMAND_TIMEOUT'});
+    assert.ok(Date.now() - started < 1500, 'Stalled subprocess exceeded its short timeout.');
+    assert.equal(await readFile(path.join(parent, 'started'), 'utf8'), 'ready');
+    await delay(600);
+    await assert.rejects(readFile(path.join(parent, 'late')), {code: 'ENOENT'});
+  } finally {
+    await rm(parent, {recursive: true, force: true});
+  }
 });
 
 test('host guard rejects a different active vault without changing it', async () => {
@@ -131,7 +152,7 @@ for (const storage of ['', '2042']) test(`final validation discovers ${storage |
         await writeFile(path.join(f.vault, folder, 'images', id + '.png'), 'synthetic payload');
       }
     }
-    await assert.rejects(validateFinalVault(f.vault, f.config.artifacts), new RegExp(`Invalid record: ${storage ? storage + '/' : ''}image-records/`));
+    await assert.rejects(validateFinalVault(f.vault, f.config.artifacts, f.config.exiftool.path), /Record, sidecar, or Bases file created/);
   } finally {await rm(f.parent, {recursive: true, force: true});}
 });
 
@@ -223,13 +244,13 @@ test('trust refuses extra enabled or installed plugins before lowering restricte
   const fixture = await guardedFixture();
   try {
     const vault = await realpath(fixture.vault);
-    await verifyTrustTarget(vault, fixture.config.artifacts);
+    await verifyTrustTarget(vault, fixture.config.artifacts, fixture.config.exiftool);
     const enabled = path.join(vault, '.obsidian/community-plugins.json');
     await writeFile(enabled, JSON.stringify(['image-ledger', 'unreviewed-plugin']));
-    await assert.rejects(verifyTrustTarget(vault, fixture.config.artifacts), /unknown plugin/);
+    await assert.rejects(verifyTrustTarget(vault, fixture.config.artifacts, fixture.config.exiftool), /unknown plugin/);
     await writeFile(enabled, JSON.stringify(['image-ledger']));
     await mkdir(path.join(vault, '.obsidian/plugins/unreviewed-plugin'));
-    await assert.rejects(verifyTrustTarget(vault, fixture.config.artifacts), /another plugin/);
+    await assert.rejects(verifyTrustTarget(vault, fixture.config.artifacts, fixture.config.exiftool), /another plugin/);
   } finally {await rm(fixture.parent, {recursive: true, force: true});}
 });
 
@@ -246,4 +267,20 @@ test('vault selection waits only for the exact startup command-registration erro
   await assert.rejects(waitForSelectedVault(vault, Date.now() + 2000, async () => {
     throw Object.assign(new Error('CLI eval error: Error: unknown command failure'), {code: 'CLI_EVAL_ERROR'});
   }), /unknown command failure/);
+});
+
+test('trust refuses changed ExifTool bytes and unexpected generated plugin settings', async () => {
+  const fixture = await guardedFixture();
+  try {
+    await verifyTrustTarget(fixture.vault, fixture.config.artifacts, fixture.config.exiftool);
+    const data = path.join(fixture.vault, '.obsidian/plugins/image-ledger/data.json');
+    await writeFile(data, JSON.stringify({exiftoolPath: '/different/exiftool'}));
+    await assert.rejects(verifyTrustTarget(fixture.vault, fixture.config.artifacts, fixture.config.exiftool), /Unexpected generated plugin settings/);
+    await writeFile(data, JSON.stringify({exiftoolPath: fixture.config.exiftool.path}));
+    await writeFile(fixture.config.exiftool.path, 'changed executable');
+    await assert.rejects(verifyTrustTarget(fixture.vault, fixture.config.artifacts, fixture.config.exiftool), /ExifTool executable changed/);
+    assert.throws(() => host.verifyVault(fixture.app, fixture.config), /ExifTool executable changed/);
+  } finally {
+    await rm(fixture.parent, {recursive: true, force: true});
+  }
 });

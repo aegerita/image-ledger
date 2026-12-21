@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { assertSelectedVault, cliInvocation, runCommand, validateFinalVault, verifyTrustTarget, waitForReady, waitForReceipt, waitForSelectedVault } from '../scripts/obsidian-smoke';
+import { assertSelectedVault, cliInvocation, dismissVault, runCommand, validateFinalVault, verifyTrustTarget, waitForReady, waitForReceipt, waitForSelectedVault } from '../scripts/obsidian-smoke';
 import { createTestVault, markerName } from '../scripts/test-vault';
 import { sha256 } from '../src/images/media';
 
@@ -25,6 +25,22 @@ async function guardedFixture() {
   return { parent, vault, app, config };
 }
 
+test('cleanup refuses to close a different vault or unregister it', async () => {
+  const {parent, vault} = await guardedFixture();
+  try {
+    let calls = 0;
+    await assert.rejects(dismissVault(vault, async (code, target) => {
+      calls++;
+      assert.equal(target, vault);
+      const app = {vault: {adapter: {getBasePath: () => parent}}};
+      return new Function('require', 'app', 'return ' + code)(createRequire(import.meta.url), app);
+    }), /Expected values to be strictly equal/);
+    assert.equal(calls, 1);
+  } finally {
+    await rm(parent, {recursive: true, force: true});
+  }
+});
+
 test('CLI preserves spaced paths and code as individual arguments, with vault before eval', () => {
   const binary = '/Applications/Obsidian App.app/Contents/MacOS/Obsidian';
   const code = 'void "quotes \\" and $(not-a-shell) `literal`"';
@@ -32,6 +48,11 @@ test('CLI preserves spaced paths and code as individual arguments, with vault be
   assert.equal(invocation.command, '/usr/bin/script');
   assert.deepEqual(invocation.args, ['-q', '/dev/null', binary, 'vault=Vault with spaces', 'eval', `code=${code}`]);
   assert.deepEqual(cliInvocation(binary, undefined, code).args, ['-q', '/dev/null', binary, 'eval', `code=${code}`]);
+  const standalone = path.join(path.dirname(binary), 'obsidian-cli');
+  assert.deepEqual(cliInvocation(standalone, '/private/tmp/Vault with spaces', code), {
+    command: standalone,
+    args: ['vault=Vault with spaces', 'eval', `code=${code}`],
+  });
 });
 
 test('stale completed receipts cannot pass a different run or phase', async () => {

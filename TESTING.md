@@ -50,7 +50,7 @@ All tests use fresh synthetic vaults. Never test or install a test build in the 
 
 ## Report results
 
-Keep the generated vault and its `.image-ledger-smoke/` JSON receipts locally, including failures. Store dated summaries in ignored `docs/smoke-tests/` or attach them to Linear. Do not commit reports or raw receipts. Report:
+On success or failure, the runner closes its generated vault and removes it from the Obsidian switcher. A hard timeout or unavailable CLI can leave an entry behind. Keep the generated vault and its `.image-ledger-smoke/` JSON receipts locally, including failures. Store dated summaries in ignored `docs/smoke-tests/` or attach them to Linear. Do not commit reports or raw receipts. Report:
 
 - Date, Obsidian version, vault path, build identity, duration, and exit status.
 - Which unit and host checks ran, with `PASS`, `FAIL`, or `NOT RUN` outcomes.

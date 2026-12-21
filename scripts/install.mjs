@@ -27,13 +27,24 @@ for (const pattern of ['images/', '.image-ledger/']) {
 await writeFile(ignorePath, ignore);
 if (args.includes('--enable')) {
   const configPath = path.join(vault, '.obsidian/community-plugins.json');
-  const original = await readFile(configPath, 'utf8');
-  const enabled = JSON.parse(original);
-  if (!Array.isArray(enabled)) throw new Error('Unexpected community plugin config; enabled plugins were not changed.');
-  const backupPath = path.join(state, 'community-plugins.before-image-ledger.json');
-  try { await writeFile(backupPath, original, {flag: 'wx'}); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+  const original = await readFile(configPath, 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  const enabled = original === undefined ? [] : JSON.parse(original);
+  if (!Array.isArray(enabled) || enabled.some(id => typeof id !== 'string')) {
+    throw new Error('Unexpected community plugin config; enabled plugins were not changed.');
+  }
+  if (original !== undefined) {
+    const backupPath = path.join(state, 'community-plugins.before-image-ledger.json');
+    try {
+      await writeFile(backupPath, original, {flag: 'wx'});
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
   const updated = [...new Set([...enabled.filter(id => id !== 'obsidian-imgur-plugin'), 'image-ledger'])];
-  await writeFile(configPath, JSON.stringify(updated, null, 2) + '\n');
+  await writeFile(configPath, JSON.stringify(updated, null, 2) + '\n', {flag: original === undefined ? 'wx' : 'w'});
   console.log('Enabled Image Ledger in configuration; disabled the competing Imgur paste plugin. Reload Obsidian or enable the plugin in its UI.');
 }
 console.log(`Installed Image Ledger at ${target}`);

@@ -41,6 +41,36 @@ test('test vault setup refuses existing folders and symlinks without changing th
   } finally { await rm(parent, {recursive: true, force: true}); }
 });
 
+test('installer creates a missing plugin list and refuses invalid or unreadable lists', async () => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'image-ledger-enable-'));
+  try {
+    const vault = await createTestVault(path.join(parent, 'vault'));
+    const config = path.join(vault, '.obsidian/community-plugins.json');
+    const installer = fileURLToPath(new URL('../scripts/install.mjs', import.meta.url));
+    const enable = () => promisify(execFile)(process.execPath, [installer, '--vault', vault, '--enable']);
+    await rm(config, {force: true});
+    await enable();
+    assert.deepEqual(JSON.parse(await readFile(config, 'utf8')), ['image-ledger']);
+    for (const invalid of ['[', '{}', '[null]']) {
+      await writeFile(config, invalid);
+      await assert.rejects(enable());
+      assert.equal(await readFile(config, 'utf8'), invalid);
+    }
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      await writeFile(config, '[]');
+      await chmod(config, 0o200);
+      try {
+        await assert.rejects(enable(), /EACCES.*community-plugins.json/s);
+      } finally {
+        await chmod(config, 0o600);
+      }
+      assert.equal(await readFile(config, 'utf8'), '[]');
+    }
+  } finally {
+    await rm(parent, {recursive: true, force: true});
+  }
+});
+
 test('installer preserves settings and unrelated plugins, enabling Image Ledger only when requested', async () => {
   const parent = await mkdtemp(path.join(os.tmpdir(), 'image-ledger-install-'));
   try {

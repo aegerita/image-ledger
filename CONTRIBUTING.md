@@ -53,7 +53,7 @@ npm run install:vault -- --vault /absolute/path/to/development-vault
 
 The vault must already contain `.obsidian/`. The installer copies the three plugin files, preserves saved Image Ledger settings, and adds `images/` and `.image-ledger/` to the vault's Git ignore rules. Reload the plugin after each install.
 
-Optional `--enable` updates the saved community-plugin list, disables `obsidian-imgur-plugin`, and saves the prior list under `.image-ledger/`. It does not reload an open Obsidian window or configure sync exclusions.
+Optional `--enable` creates the community-plugin list if missing. For an existing list, it saves a backup under `.image-ledger/` and disables `obsidian-imgur-plugin`. It leaves malformed or unreadable lists untouched. It does not reload an open Obsidian window or configure sync exclusions.
 
 ## Before submitting
 

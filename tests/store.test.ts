@@ -369,6 +369,40 @@ test('interrupted cleanup can recover from the committed image when staged bytes
   assert.deepEqual([...f.files.keys()].filter(path => path !== CATALOG_CACHE_PATH), [image.imagePath]);
 });
 
+test('recovery keeps staging until a missing captioned image is restored', async () => {
+  const f = storageFixture();
+  const pending = await f.store.stage({bytes: JPEG}, 'Note.md');
+  const image = await f.store.describe(await f.store.prepare(pending), 'Saved caption');
+  const saved = await f.io.readBinary(image.imagePath);
+  const receipt = await f.io.read(pending.transactionPath);
+  f.files.delete(image.imagePath);
+
+  const restarted = new MediaStore(f.io, DEFAULTS, codec);
+  const [capture] = await restarted.pendingCaptures();
+  await assert.rejects(restarted.prepare(capture), /restore the missing image/i);
+  assert.equal(await f.io.read(pending.transactionPath), receipt);
+  assert.deepEqual(await f.io.readBinary(pending.dataPath), JPEG);
+  assert.equal(f.files.has(image.imagePath), false);
+
+  f.files.set(image.imagePath, saved);
+  const recovered = await restarted.describe(await restarted.prepare(capture), null);
+  assert.equal(recovered.description, 'Saved caption');
+  await restarted.complete(capture);
+  assert.deepEqual(await restarted.pendingCaptures(), []);
+});
+
+test('recovery can recreate a missing image from byte-identical staging', async () => {
+  const f = storageFixture();
+  const pending = await f.store.stage({bytes: JPEG}, 'Note.md');
+  const image = await f.store.describe(await f.store.prepare(pending), null);
+  f.files.delete(image.imagePath);
+  const restarted = new MediaStore(f.io, DEFAULTS, codec);
+  const [capture] = await restarted.pendingCaptures();
+  const recovered = await restarted.describe(await restarted.prepare(capture), null);
+  assert.equal(recovered.checksum, image.checksum);
+  assert.deepEqual(await f.io.readBinary(image.imagePath), JPEG);
+});
+
 test('damaged payloads and forged destinations retain their receipts and cannot overwrite another image', async () => {
   const f = storageFixture();
   const pending = await f.store.stage({bytes: JPEG}, 'Note.md');

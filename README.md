@@ -45,7 +45,9 @@ The plugin verifies the encoded image and other metadata before saving a descrip
 
 **Delete image everywhere...** previews the image and affected notes. It removes supported Markdown embeds and sends the file to Obsidian's recoverable Trash. Set **Deleted files** to system Trash or the vault `.trash` folder. Resolve blockers such as wiki embeds, ordinary links, or unsaved conflicting edits before confirming. Removing an embed by hand leaves the image file in place.
 
-**Recover interrupted image captures** resumes from the original source note. If a saved capture's earlier hash-named image is missing, restore it to its original path before recovering. **Check managed images** reads and checksums the image files and lists pending descriptions, unreadable images and unfinished operations. An interrupted deletion resumes when the plugin reloads. If a note or file changed, the receipt stays available for inspection.
+**Recover interrupted image captures** resumes from the original source note. If a saved image is missing and recovery cannot reproduce the saved file, restore it to its original path and run recovery again. Image Ledger keeps the staged capture while you do this.
+
+**Check managed images** reads and checksums the image files and lists pending descriptions, unreadable images and unfinished operations. An interrupted deletion resumes when the plugin reloads. If a note or file changed, the receipt stays available for inspection.
 
 Image Ledger runs locally. Exported files can include GPS or other metadata already present in the image. Any vault sync or backup policy is managed by your own service.
 

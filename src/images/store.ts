@@ -272,6 +272,11 @@ export class MediaStore {
           match = await this.load(imagePath, identity);
         }
       }
+      // A matching identity alone cannot recover a caption added after staging.
+      if (pinned && pending.savedChecksum && match?.imagePath !== pinned
+        && (match?.checksum ?? pending.byteHash) !== pending.savedChecksum) {
+        throw new Error(`Restore the missing image to ${pinned} before recovering this saved capture.`);
+      }
       pending.imagePath = imagePath;
       await this.io.write(pending.transactionPath, JSON.stringify(pending));
       if (match) return {pending, record: match, identity, duplicate: true};

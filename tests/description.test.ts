@@ -148,6 +148,13 @@ test('identity excludes only the main subject’s default XMP description', asyn
   assert.notEqual(await imageIdentity(withXmp('Caption', 'Related', 'Autre texte')), id);
 });
 
+test('JPEG identity accepts a terminal XMP NUL but rejects trailing data', async () => {
+  const packet = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/><?xpacket end="w"?>';
+  const id = await imageIdentity(jpegWithXmp(Buffer.from(packet)));
+  assert.equal(await imageIdentity(jpegWithXmp(Buffer.from(packet + '\0'))), id);
+  await assert.rejects(imageIdentity(jpegWithXmp(Buffer.from(packet + '\0extra'))), UnreadableImageError);
+});
+
 test('identity reports unreadable XMP and retains the parsing error', async () => {
   const truncatedPngXmp = pngChunk('iTXt', Buffer.from('XML:com.adobe.xmp\0\0\0'));
   const fixtures = [

@@ -62,7 +62,9 @@ function readPacket(bytes: Uint8Array): Element {
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
     : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
   try {
-    const text = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+    // Some cameras append a NUL terminator after the XMP packet.
+    const decoded = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+    const text = decoded.endsWith('\0') ? decoded.slice(0, -1) : decoded;
     if (text.includes('<!DOCTYPE')) invalidXmp();
     const document = new DOMParser({onError: onErrorStopParsing}).parseFromString(text, 'application/xml');
     if (!document.documentElement) invalidXmp();

@@ -35,16 +35,35 @@ export async function runCommand(command: string, args: string[], deadline: numb
   const remaining = Math.min(deadline - Date.now(), options.timeoutMs ?? 10_000);
   assert.ok(remaining > 0, 'Smoke deadline exceeded');
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(command, args, {cwd: options.cwd, stdio: ['ignore', 'pipe', 'pipe']});
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    // The global deadline can exit before the command timer fires.
+    const killGroup = () => {
+      if (!child.pid) return;
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+      }
+    };
+    process.once('exit', killGroup);
     let output = '';
     let done = false;
     const finish = (error?: Error) => {
       if (done) return;
-      done = true; clearTimeout(timer);
+      done = true;
+      process.off('exit', killGroup);
+      clearTimeout(timer);
       if (error) reject(error); else resolve(output);
     };
     const timer = setTimeout(() => {
-      child.kill('SIGTERM'); child.stdout.destroy(); child.stderr.destroy(); child.unref();
+      killGroup();
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
       finish(Object.assign(new Error(`Command timed out: ${path.basename(command)}\n${output.trim()}`), {code: 'COMMAND_TIMEOUT'}));
     }, remaining);
     const collect = (chunk: Buffer) => {output = (output + chunk.toString()).slice(-4000);};

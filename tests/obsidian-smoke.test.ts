@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { assertSelectedVault, cliInvocation, dismissVault, runCommand, validateFinalVault, verifyTrustTarget, waitForReady, waitForReceipt, waitForSelectedVault } from '../scripts/obsidian-smoke';
 import { createTestVault, markerName } from '../scripts/test-vault';
 import { sha256 } from '../src/images/media';
@@ -94,9 +95,26 @@ test('missing and unfinished results have bounded waits', async () => {
 
 test('CLI subprocess failures and stalls cannot outlive their deadline', async () => {
   await assert.rejects(runCommand(process.execPath, ['-e', 'process.exit(3)'], Date.now() + 2000), /exit|fail|code/i);
-  const started = Date.now();
-  await assert.rejects(runCommand(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], Date.now() + 2000, { timeoutMs: 100 }), /tim|deadline|budget/i);
-  assert.ok(Date.now() - started < 1500, 'Stalled subprocess exceeded its short timeout.');
+  const parent = await temporaryDirectory();
+  try {
+    const nested = `
+      const fs = require('node:fs');
+      fs.writeFileSync('started', 'ready');
+      setTimeout(() => fs.writeFileSync('late', 'survived'), 500);
+    `;
+    const wrapper = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(nested)}])`;
+    const started = Date.now();
+    await assert.rejects(runCommand(process.execPath, ['-e', wrapper], started + 2000, {
+      cwd: parent,
+      timeoutMs: 400,
+    }), {code: 'COMMAND_TIMEOUT'});
+    assert.ok(Date.now() - started < 1500, 'Stalled subprocess exceeded its short timeout.');
+    assert.equal(await readFile(path.join(parent, 'started'), 'utf8'), 'ready');
+    await delay(600);
+    await assert.rejects(readFile(path.join(parent, 'late')), {code: 'ENOENT'});
+  } finally {
+    await rm(parent, {recursive: true, force: true});
+  }
 });
 
 test('host guard rejects a different active vault without changing it', async () => {
